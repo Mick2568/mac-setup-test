@@ -167,15 +167,24 @@ def run_origin(port_file, fixture_path, guard_path, phys_ip, node_port, dmg_name
     server.serve_forever()
 
 
+def read_head(conn):
+    data = b""
+    while b"\r\n\r\n" not in data and len(data) < 16384:
+        chunk = conn.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    return data
+
+
 def handle_node(conn, hit_path):
     try:
         conn.settimeout(8)
-        data = b""
-        while b"\r\n\r\n" not in data and len(data) < 16384:
-            chunk = conn.recv(4096)
-            if not chunk:
-                break
-            data += chunk
+        data = read_head(conn)
+        # Clash 走 HTTP 代理時先送 CONNECT 建立通道，回 200 後才會送真正的請求。
+        if data.startswith(b"CONNECT where.twmac.test:"):
+            conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            data = read_head(conn)
         first = data.split(b"\r\n", 1)[0].decode("latin1", "replace")
         if "where.twmac.test" in data.decode("latin1", "replace"):
             body = b'{"country":"TW"}'

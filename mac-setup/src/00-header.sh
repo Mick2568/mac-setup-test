@@ -30,17 +30,17 @@ MS_WHERE_URL="$MS_BASE/setup/where"
 MS_GUARD_URL="$MS_BASE/download/twmac-netguard-mac.bash"
 MS_CHECK_URL="https://ip.net.coffee/claude/"
 MS_HK_BASE="__HK_BASE__"
-MS_GH_BASE="https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10"
+MS_GH_BASE="https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.6.0"
 MS_SUB_PREFIX="https://sub.stonebridgecargo.com/s/"
 
-# Clash Verge Rev v2.5.10（brief 釘死）
-MS_CLASH_VERSION="2.5.10"
-MS_DMG_ARM="Clash.Verge_2.5.10_aarch64.dmg"
-MS_DMG_ARM_SHA="40d4a7da4543d75f573a5cfcc31543b0b4bf7e02caa122a9ca50654859585839"
-MS_DMG_ARM_SIZE=80769307
-MS_DMG_X64="Clash.Verge_2.5.10_x64.dmg"
-MS_DMG_X64_SHA="b1d6938680f3e411b5961e56591faaa92c95e9676f54ebfdfa98b7eab374023e"
-MS_DMG_X64_SIZE=86532364
+# Clash Verge Rev v2.6.0（brief 釘死）
+MS_CLASH_VERSION="2.6.0"
+MS_DMG_ARM="Clash.Verge_2.6.0_aarch64.dmg"
+MS_DMG_ARM_SHA="e0360833025103b036bd9b2f3480290f977046139e97f82926602da943c13bd4"
+MS_DMG_ARM_SIZE=81234346
+MS_DMG_X64="Clash.Verge_2.6.0_x64.dmg"
+MS_DMG_X64_SHA="bae56dc12ee370f5ed1871fe84dc9fba0a77b13edf75aaf367f0b9811baf57b5"
+MS_DMG_X64_SIZE=87024181
 
 # 守護檔案指紋（worker/downloads/twmac-netguard-mac.bash）
 MS_GUARD_FILE="twmac-netguard-mac.bash"
@@ -50,7 +50,7 @@ MS_GUARD_SCRIPT="$MS_GUARD_DIR/netguard-mac.sh"
 MS_GUARD_STATUS="$MS_GUARD_DIR/app/status"
 MS_GUARD_LABEL="com.twmac.netguard"
 
-# Clash Verge Rev v2.5.10 Mac 背景服務（clash-verge-service-ipc v2.7.7）
+# Clash Verge Rev v2.6.0 Mac 背景服務（clash-verge-service-ipc v2.8.2）
 MS_CLASH_SERVICE_ID="io.github.clash-verge-rev.clash-verge-rev.service"
 MS_CLASH_SERVICE_PLIST="/Library/LaunchDaemons/$MS_CLASH_SERVICE_ID.plist"
 MS_CLASH_SERVICE_STATE="/Library/Application Support/clash-verge-service"

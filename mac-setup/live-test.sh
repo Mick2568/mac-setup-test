@@ -293,7 +293,7 @@ echo "测试机：$(uname -m)，$(sw_vers -productVersion 2>/dev/null)，使用�
 live_cleanup_all
 
 # ---------- 準備：下載一次官方 DMG 當假來源、開假節點與假伺服器 ----------
-CLASH_VER="${LIVE_CLASH_VERSION:-2.5.10}"
+CLASH_VER="${LIVE_CLASH_VERSION:-2.6.0}"
 case "$CLASH_VER-$(uname -m)" in
     2.5.10-arm64) DMG_ARCH=aarch64; DMG_SHA="40d4a7da4543d75f573a5cfcc31543b0b4bf7e02caa122a9ca50654859585839"; DMG_SIZE=80769307 ;;
     2.5.10-x86_64) DMG_ARCH=x64; DMG_SHA="b1d6938680f3e411b5961e56591faaa92c95e9676f54ebfdfa98b7eab374023e"; DMG_SIZE=86532364 ;;
@@ -450,7 +450,8 @@ queue_answers
 run_copy main "$TMP/repair-guard.log"
 RC=$?
 check "4.1 守護開著時修復結束碼 0" "$RC" "0"
-hasf "4.2 修復成功結論" "$TMP/repair-guard.log" 'DNS 没有泄露'
+if [ "$CLASH_VER" = 2.6.0 ]; then want='DNS 没有泄露'; else want='修好了，DNS 没有泄露'; fi
+hasf "4.2 修復成功結論" "$TMP/repair-guard.log" "$want"
 check "4.3 DNS 填回佔位值" "$WANT_DNS" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 if query_fakeip; then ok "4.4 修復後查詢拿到 198.18"; else bad "4.4 修復後查詢拿到 198.18"; fi
 if guard_protected; then ok "4.5 守護仍保護中、沒有被關"; else bad "4.5 守護仍保護中、沒有被關"; fi

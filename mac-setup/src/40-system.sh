@@ -70,6 +70,7 @@ ms_clash_running() {
 
 ms_clash_version() {
     local p="$MS_APP/Contents/Info.plist" v=""
+    [ -r "$p" ] || p="$MS_USER_APP/Contents/Info.plist"
     if [ -r "$p" ] && [ -x /usr/libexec/PlistBuddy ]; then
         v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$p" 2>/dev/null | tr -d '\r\n')
     fi

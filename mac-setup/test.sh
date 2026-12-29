@@ -46,9 +46,9 @@ else
     MAC_SETUP_TEST=1 . "$DIST"
     fail=$((fail + 1)); echo "[FAIL] 0.7 找不到 worker/downloads/twmac-netguard-mac.bash"
 fi
-check "0.8 DMG 指紋與大小（arm64）" "Clash.Verge_2.5.10_aarch64.dmg|40d4a7da4543d75f573a5cfcc31543b0b4bf7e02caa122a9ca50654859585839|80769307" \
+check "0.8 DMG 指紋與大小（arm64）" "Clash.Verge_2.6.0_aarch64.dmg|e0360833025103b036bd9b2f3480290f977046139e97f82926602da943c13bd4|81234346" \
     "$(ms_select_dmg arm64 | tr '\n' '|' | sed 's/|$//')"
-check "0.9 DMG 指紋與大小（x64）" "Clash.Verge_2.5.10_x64.dmg|b1d6938680f3e411b5961e56591faaa92c95e9676f54ebfdfa98b7eab374023e|86532364" \
+check "0.9 DMG 指紋與大小（x64）" "Clash.Verge_2.6.0_x64.dmg|bae56dc12ee370f5ed1871fe84dc9fba0a77b13edf75aaf367f0b9811baf57b5|87024181" \
     "$(ms_select_dmg x64 | tr '\n' '|' | sed 's/|$//')"
 lenout=$(awk '
 /^[a-zA-Z0-9_]+\(\) *\{/ { name=$1; start=NR; inb=1; next }
@@ -299,13 +299,13 @@ OLD_HK="$MS_HK_BASE"
 MS_HK_BASE=""
 check "5.1 沒有香港設定時只有 CF 與 GitHub" \
     "https://my.twmac.cc/get/CODE/Clash.dmg
-https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.dmg" \
+https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.6.0/Clash.dmg" \
     "$(ms_dmg_urls CODE Clash.dmg)"
 MS_HK_BASE="https://hk.example"
 check "5.2 有香港設定時三條來源" \
     "https://hk.example/CODE/Clash.dmg
 https://my.twmac.cc/get/CODE/Clash.dmg
-https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/Clash.dmg" \
+https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.6.0/Clash.dmg" \
     "$(ms_dmg_urls CODE Clash.dmg)"
 MS_HK_BASE="$OLD_HK"
 printf '%s' '{"url":"https://sub.stonebridgecargo.com/s/abcdefghijklmnopqrst"}' > "$FAKE/curl_response"

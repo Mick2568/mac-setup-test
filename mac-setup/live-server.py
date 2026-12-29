@@ -10,8 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 GOOD_CODE = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
 TOKEN = "token_abcdefghijklmnopqrst"
-DMG_ARM = "Clash.Verge_2.5.10_aarch64.dmg"
-DMG_X64 = "Clash.Verge_2.5.10_x64.dmg"
+DMG_ARM = "Clash.Verge_2.6.0_aarch64.dmg"
+DMG_X64 = "Clash.Verge_2.6.0_x64.dmg"
 
 
 def subscription_yaml(phys_ip, node_port):

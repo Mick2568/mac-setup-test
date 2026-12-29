@@ -15,6 +15,7 @@ DMG_X64 = "Clash.Verge_2.5.10_x64.dmg"
 
 
 def subscription_yaml(phys_ip, node_port):
+    # 只有 where 走假節點；其他照常直連，否則測試機跟 GitHub 斷線幾分鐘就會被取消。
     return f"""mixed-port: 7897
 allow-lan: false
 mode: rule
@@ -39,7 +40,8 @@ proxy-groups:
     proxies:
       - live-node
 rules:
-  - MATCH,Proxy
+  - DOMAIN,where.twmac.test,Proxy
+  - MATCH,DIRECT
 """
 
 

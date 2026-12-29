@@ -101,11 +101,26 @@ ms_where_is_tw() {
     [ "$(ms_where_country)" = "TW" ]
 }
 
+ms_host_lookup() { # 查一個網址，最多等 4 秒（DNS 壞掉時系統自己要等 30 秒才放棄）
+    local f pid n=0
+    f=$(mktemp 2>/dev/null) || { dscacheutil -q host -a name "$1" 2>/dev/null; return; }
+    dscacheutil -q host -a name "$1" > "$f" 2>/dev/null &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 20 ]; do
+        sleep 0.2
+        n=$((n + 1))
+    done
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    cat "$f" 2>/dev/null
+    rm -f "$f"
+}
+
 ms_query_fakeip() { # 實際查隨機網址，拿到 198.18 網段才算 1（輸出 1／0）
     local host out i=0
     while [ "$i" -lt 3 ]; do
         host="twmac-$(ms_random_hex 6).example.com"
-        out=$(dscacheutil -q host -a name "$host" 2>/dev/null)
+        out=$(ms_host_lookup "$host")
         if [ "$(printf '%s\n' "$out" | ms_dscacheutil_has_fakeip)" = 1 ]; then
             printf '1\n'
             return 0

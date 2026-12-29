@@ -227,6 +227,8 @@ exec /usr/sbin/scutil "$@"
 EOF
 cat > "$TMP/fake-sudo-bin/sudo" <<'EOF'
 #!/bin/bash
+# 沒有快取的密碼；要密碼時照真的 sudo 去叫密碼視窗（視窗替身會按取消）
+if [ "${1:-}" = "-A" ]; then "$SUDO_ASKPASS" >/dev/null; fi
 exit 1
 EOF
 chmod +x "$TMP/fakebin/osascript" "$TMP/simscutil/scutil" "$TMP/fake-sudo-bin/sudo"
@@ -396,9 +398,13 @@ queue_answers
 run_copy main "$TMP/repair-114.log"
 RC=$?
 check "2.1 12-29 修復結束碼 0" "$RC" "0"
-hasf "2.2 修復前報 DNS 設定被改掉" "$TMP/repair-114.log" '✗ 这台 Mac 的 DNS 设置被改掉了'
-hasf "2.3 修復顯示 DNS 設定改回來" "$TMP/repair-114.log" 'DNS 设置改回来了'
-hasf "2.4 修復後顯示修好了" "$TMP/repair-114.log" '修好了，DNS 没有泄露'
+if [ "$CLASH_VER" = 2.6.0 ]; then # 2.6.0 會自己把被刪掉的 DNS 補回來，檢查時已經正常
+    hasf "2.2 2.6.0 自己補回 DNS，檢查正常" "$TMP/repair-114.log" 'DNS 没有泄露'
+else
+    hasf "2.2 修復前報 DNS 設定被改掉" "$TMP/repair-114.log" '✗ 这台 Mac 的 DNS 设置被改掉了'
+    hasf "2.3 修復顯示 DNS 設定改回來" "$TMP/repair-114.log" 'DNS 设置改回来了'
+    hasf "2.4 修復後顯示修好了" "$TMP/repair-114.log" '修好了，DNS 没有泄露'
+fi
 check "2.5 DNS 已填回佔位值" "$WANT_DNS" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 if query_fakeip; then ok "2.6 修復後實測查詢拿到 198.18"; else bad "2.6 修復後實測查詢拿到 198.18"; fi
 if guard_protected; then ok "2.7 修復後守護仍保護中"; else bad "2.7 修復後守護仍保護中"; fi
@@ -444,7 +450,7 @@ queue_answers
 run_copy main "$TMP/repair-guard.log"
 RC=$?
 check "4.1 守護開著時修復結束碼 0" "$RC" "0"
-hasf "4.2 修復成功結論" "$TMP/repair-guard.log" '修好了，DNS 没有泄露'
+hasf "4.2 修復成功結論" "$TMP/repair-guard.log" 'DNS 没有泄露'
 check "4.3 DNS 填回佔位值" "$WANT_DNS" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 if query_fakeip; then ok "4.4 修復後查詢拿到 198.18"; else bad "4.4 修復後查詢拿到 198.18"; fi
 if guard_protected; then ok "4.5 守護仍保護中、沒有被關"; else bad "4.5 守護仍保護中、沒有被關"; fi

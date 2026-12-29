@@ -294,7 +294,7 @@ ms_dialog_input_hidden() { # 內文
     script='on run argv
   set p to item 1 of argv
   try
-    set r to display dialog p with title "TWMac" default answer "" with hidden answer buttons {"取消", "好"} default button "取消" cancel button "取消"
+    set r to display dialog p with title "TWMac" default answer "" with hidden answer buttons {"取消", "好"} default button "好" cancel button "取消"
     if button returned of r is "取消" then return "__CANCEL__"
     return text returned of r
   on error number -128
@@ -957,7 +957,7 @@ p="$(cat "$0.prompt" 2>/dev/null)"
 cat > "$0.scpt" <<'ASCRIPT'
 on run argv
   try
-    set r to display dialog (item 1 of argv) with title "TWMac" default answer "" with hidden answer buttons {"取消", "好"} default button "取消" cancel button "取消"
+    set r to display dialog (item 1 of argv) with title "TWMac" default answer "" with hidden answer buttons {"取消", "好"} default button "好" cancel button "取消"
     if button returned of r is "取消" then return "__CANCEL__"
     return text returned of r
   on error number -128

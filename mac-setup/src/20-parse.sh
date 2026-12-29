@@ -20,11 +20,12 @@ ms_parse_networksetup_dns() { # stdin: networksetup -getdnsservers
 
 ms_scutil_dns_state() { # stdin: scutil --dns；輸出 ok / router / tailscale / other-vpn
     tr -d '\r' | awk '
-    function eval_block(   i) {
+    function eval_block(   i, ours) {
+        for (i = 1; i <= nns; i++) if (ns[i] == "114.114.114.114") ours = 1
         for (i = 1; i <= nns; i++) {
             ip = ns[i]
             if (ip == "100.100.100.100") tail = 1
-            else if (ip == "114.114.114.114") { }
+            else if (ours && (ip == "114.114.114.114" || ip == "223.5.5.5" || ip == "1.1.1.1")) { }
             else if (iface ~ /^utun[0-9]+$/) other = 1
             else router = 1
         }
@@ -268,8 +269,15 @@ ms_effective_clash_file() {
     else printf '%s\n' "$MS_CLASH_CONFIG"; fi
 }
 
-ms_primary_dns_is_placeholder() { # stdin: networksetup -getdnsservers 輸出
-    [ "$(ms_parse_networksetup_dns)" = "$MS_DNS_PLACEHOLDER" ]
+ms_is_clash_dns() { # 是不是 Clash 自己填的 DNS（新舊兩種都算）
+    [ "$1" = "$MS_DNS_PLACEHOLDER" ] || [ "$1" = "$MS_DNS_PLACEHOLDER_26" ]
+}
+
+ms_clash_dns_for() { # 版本 → 這一版 Clash 會填的 DNS
+    case "$1" in
+        2.[0-5]|2.[0-5].*|1.*) printf '%s\n' "$MS_DNS_PLACEHOLDER" ;;
+        *) printf '%s\n' "$MS_DNS_PLACEHOLDER_26" ;;
+    esac
 }
 
 ms_guard_status_text() {

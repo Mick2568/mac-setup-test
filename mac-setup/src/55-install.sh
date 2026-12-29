@@ -156,7 +156,7 @@ ms_rollback_install() { # 關掉我們開的 Clash、移除這次裝的半成品
     if ms_clash_running; then ms_quit_clash || true; fi
     svc=$(ms_primary_service_name 2>/dev/null)
     if [ "$MS_GUARD_TOUCHED" = 1 ] && [ "$MS_GUARD_PREEXISTING" = 0 ]; then g="$MS_GUARD_SCRIPT"; fi
-    if [ -n "$svc" ] && [ "$(ms_primary_dns_raw)" = "$MS_DNS_PLACEHOLDER" ] && [ "$MS_ADMIN_READY" = 1 ]; then
+    if [ -n "$svc" ] && ms_is_clash_dns "$(ms_primary_dns_raw)" && [ "$MS_ADMIN_READY" = 1 ]; then
         ms_root_run restore-dns "$(ms_root_script_restore_dns)" "$svc" "$g" || true
     fi
     if [ "$MS_CLASH_INSTALLED_BY_US" = 1 ] && [ "$MS_ADMIN_READY" = 1 ]; then

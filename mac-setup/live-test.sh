@@ -267,6 +267,10 @@ make_copy() { # 名稱 main|bad|unreach
         -e "s|^MS_HK_BASE=.*|MS_HK_BASE=\"$hkbase\"|" \
         -e "s|^MS_GH_BASE=.*|MS_GH_BASE=\"$ghbase\"|" \
         -e "s|^MS_SUB_PREFIX=.*|MS_SUB_PREFIX=\"http://127.0.0.1:$ORIGIN_PORT/s/\"|" \
+        -e "s|^MS_CLASH_VERSION=.*|MS_CLASH_VERSION=\"$CLASH_VER\"|" \
+        -e "s|^MS_DMG_\(ARM\)=.*|MS_DMG_\1=\"$DMG_NAME\"|" -e "s|^MS_DMG_\(X64\)=.*|MS_DMG_\1=\"$DMG_NAME\"|" \
+        -e "s|^MS_DMG_\([A-Z0-9]*\)_SHA=.*|MS_DMG_\1_SHA=\"$DMG_SHA\"|" \
+        -e "s|^MS_DMG_\([A-Z0-9]*\)_SIZE=.*|MS_DMG_\1_SIZE=$DMG_SIZE|" \
         "$ENGINE" > "$out" || return 1
     grep -qF 'PATH="$LIVE_FAKE_PATH:' "$out" || return 1
     if grep -q '^MS_HK_BASE="__HK_BASE__"$' "$out" || grep -q '^MS_BASE="https://my.twmac.cc"' "$out" ||
@@ -287,20 +291,21 @@ echo "测试机：$(uname -m)，$(sw_vers -productVersion 2>/dev/null)，使用�
 live_cleanup_all
 
 # ---------- 準備：下載一次官方 DMG 當假來源、開假節點與假伺服器 ----------
-case "$(uname -m)" in
-    arm64)
-        DMG_NAME="Clash.Verge_2.5.10_aarch64.dmg"
-        DMG_SHA="40d4a7da4543d75f573a5cfcc31543b0b4bf7e02caa122a9ca50654859585839"
-        DMG_SIZE=80769307 ;;
-    x86_64)
-        DMG_NAME="Clash.Verge_2.5.10_x64.dmg"
-        DMG_SHA="b1d6938680f3e411b5961e56591faaa92c95e9676f54ebfdfa98b7eab374023e"
-        DMG_SIZE=86532364 ;;
-    *) echo "不支持的测试机架构：$(uname -m)"; exit 1 ;;
+CLASH_VER="${LIVE_CLASH_VERSION:-2.5.10}"
+case "$CLASH_VER-$(uname -m)" in
+    2.5.10-arm64) DMG_ARCH=aarch64; DMG_SHA="40d4a7da4543d75f573a5cfcc31543b0b4bf7e02caa122a9ca50654859585839"; DMG_SIZE=80769307 ;;
+    2.5.10-x86_64) DMG_ARCH=x64; DMG_SHA="b1d6938680f3e411b5961e56591faaa92c95e9676f54ebfdfa98b7eab374023e"; DMG_SIZE=86532364 ;;
+    2.6.0-arm64) DMG_ARCH=aarch64; DMG_SHA="e0360833025103b036bd9b2f3480290f977046139e97f82926602da943c13bd4"; DMG_SIZE=81234346 ;;
+    2.6.0-x86_64) DMG_ARCH=x64; DMG_SHA="bae56dc12ee370f5ed1871fe84dc9fba0a77b13edf75aaf367f0b9811baf57b5"; DMG_SIZE=87024181 ;;
+    *) echo "不支持的版本或架构：$CLASH_VER $(uname -m)"; exit 1 ;;
 esac
+DMG_NAME="Clash.Verge_${CLASH_VER}_$DMG_ARCH.dmg"
+WANT_DNS="114.114.114.114"
+[ "$CLASH_VER" = 2.6.0 ] && WANT_DNS="114.114.114.114 223.5.5.5 1.1.1.1"
+echo "Clash 版本：$CLASH_VER"
 FIXTURE="$TMP/fixture/$DMG_NAME"
 curl --noproxy '*' -fL --retry 3 --connect-timeout 15 --max-time 600 \
-    -o "$FIXTURE" "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v2.5.10/$DMG_NAME" \
+    -o "$FIXTURE" "https://github.com/clash-verge-rev/clash-verge-rev/releases/download/v$CLASH_VER/$DMG_NAME" \
     >/dev/null 2>&1 || { echo "下載官方 DMG 失敗，無法測試。"; exit 1; }
 if [ "$(shasum -a 256 "$FIXTURE" | awk '{print $1}')" != "$DMG_SHA" ] ||
     [ "$(wc -c < "$FIXTURE" | tr -d ' ')" != "$DMG_SIZE" ]; then
@@ -374,7 +379,7 @@ if user_can_read "$APP/Contents/MacOS/clash-verge" && user_can_read "$APP/Conten
 else
     bad "1.18b 一般使用者读得到守护 App 与 Clash 里的档案"
 fi
-check "1.19 主要網路 DNS 是佔位值" "114.114.114.114" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+check "1.19 主要網路 DNS 是佔位值" "$WANT_DNS" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 hits=$(grep -c '^tw$' "$TMP/node.hits" 2>/dev/null || true)
 check "1.20b where 檢查走假節點" "1" "$([ "${hits:-0}" -ge 1 ] && echo 1 || echo 0)"
 hasf "1.21 紀錄檔有 install.ok" "$HOME/Library/Logs/TWMacMacSetup.log" 'install\.ok$'
@@ -394,7 +399,7 @@ check "2.1 12-29 修復結束碼 0" "$RC" "0"
 hasf "2.2 修復前報 DNS 設定被改掉" "$TMP/repair-114.log" '✗ 这台 Mac 的 DNS 设置被改掉了'
 hasf "2.3 修復顯示 DNS 設定改回來" "$TMP/repair-114.log" 'DNS 设置改回来了'
 hasf "2.4 修復後顯示修好了" "$TMP/repair-114.log" '修好了，DNS 没有泄露'
-check "2.5 DNS 已填回佔位值" "114.114.114.114" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+check "2.5 DNS 已填回佔位值" "$WANT_DNS" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 if query_fakeip; then ok "2.6 修復後實測查詢拿到 198.18"; else bad "2.6 修復後實測查詢拿到 198.18"; fi
 if guard_protected; then ok "2.7 修復後守護仍保護中"; else bad "2.7 修復後守護仍保護中"; fi
 
@@ -440,7 +445,7 @@ run_copy main "$TMP/repair-guard.log"
 RC=$?
 check "4.1 守護開著時修復結束碼 0" "$RC" "0"
 hasf "4.2 修復成功結論" "$TMP/repair-guard.log" '修好了，DNS 没有泄露'
-check "4.3 DNS 填回佔位值" "114.114.114.114" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
+check "4.3 DNS 填回佔位值" "$WANT_DNS" "$(primary_dns | tr -d '\r' | tr '\n' ' ' | sed 's/ $//')"
 if query_fakeip; then ok "4.4 修復後查詢拿到 198.18"; else bad "4.4 修復後查詢拿到 198.18"; fi
 if guard_protected; then ok "4.5 守護仍保護中、沒有被關"; else bad "4.5 守護仍保護中、沒有被關"; fi
 

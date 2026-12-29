@@ -59,7 +59,9 @@ MS_CLASH_HELPER_DIR="/Library/PrivilegedHelperTools"
 MS_ROOT_DIR="/Library/Application Support/TWMac Setup"
 MS_TAILSCALE_CLI="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 
+# Clash 開虛擬網卡時自己填的 DNS：2.5.x 只填一個，2.6.0 起填三個（順序固定）。
 MS_DNS_PLACEHOLDER="114.114.114.114"
+MS_DNS_PLACEHOLDER_26="114.114.114.114 223.5.5.5 1.1.1.1"
 MS_TAILSCALE_DNS="100.100.100.100"
 MS_MIN_MACOS=11
 MS_MIN_DISK_KB=1048576
@@ -329,11 +331,12 @@ ms_parse_networksetup_dns() { # stdin: networksetup -getdnsservers
 
 ms_scutil_dns_state() { # stdin: scutil --dns；輸出 ok / router / tailscale / other-vpn
     tr -d '\r' | awk '
-    function eval_block(   i) {
+    function eval_block(   i, ours) {
+        for (i = 1; i <= nns; i++) if (ns[i] == "114.114.114.114") ours = 1
         for (i = 1; i <= nns; i++) {
             ip = ns[i]
             if (ip == "100.100.100.100") tail = 1
-            else if (ip == "114.114.114.114") { }
+            else if (ours && (ip == "114.114.114.114" || ip == "223.5.5.5" || ip == "1.1.1.1")) { }
             else if (iface ~ /^utun[0-9]+$/) other = 1
             else router = 1
         }
@@ -577,8 +580,15 @@ ms_effective_clash_file() {
     else printf '%s\n' "$MS_CLASH_CONFIG"; fi
 }
 
-ms_primary_dns_is_placeholder() { # stdin: networksetup -getdnsservers 輸出
-    [ "$(ms_parse_networksetup_dns)" = "$MS_DNS_PLACEHOLDER" ]
+ms_is_clash_dns() { # 是不是 Clash 自己填的 DNS（新舊兩種都算）
+    [ "$1" = "$MS_DNS_PLACEHOLDER" ] || [ "$1" = "$MS_DNS_PLACEHOLDER_26" ]
+}
+
+ms_clash_dns_for() { # 版本 → 這一版 Clash 會填的 DNS
+    case "$1" in
+        2.[0-5]|2.[0-5].*|1.*) printf '%s\n' "$MS_DNS_PLACEHOLDER" ;;
+        *) printf '%s\n' "$MS_DNS_PLACEHOLDER_26" ;;
+    esac
 }
 
 ms_guard_status_text() {
@@ -1220,7 +1230,7 @@ ms_dns_collect() {
     [ "$strict" = true ] && MS_CHK_STRICT=1
     ipv6=$(ms_yaml_top_get "$ef" ipv6 | tr 'A-Z' 'a-z')
     [ "$ipv6" = false ] && MS_CHK_IPV6=1
-    [ "$(ms_primary_dns_raw)" = "$MS_DNS_PLACEHOLDER" ] && MS_CHK_PRIM=1
+    ms_is_clash_dns "$(ms_primary_dns_raw)" && MS_CHK_PRIM=1
     state=$(ms_scutil_dns_now)
     case "$state" in
         tailscale) MS_CHK_OTHER=tailscale; MS_CHK_OTHER_NAME="Tailscale" ;;
@@ -1338,9 +1348,10 @@ ms_root_script_set_dns() {
 set -u
 umask 022
 SVC="$1"; DNS="$2"
-/usr/sbin/networksetup -setdnsservers "$SVC" "$DNS" || exit 31
+# DNS 可能是用空格隔開的好幾個，刻意不加引號。
+/usr/sbin/networksetup -setdnsservers "$SVC" $DNS || exit 31
 OUT=$(/usr/sbin/networksetup -getdnsservers "$SVC" 2>&1) || exit 32
-[ "$OUT" = "$DNS" ] || exit 33
+[ "$(printf '%s' "$OUT" | /usr/bin/tr '\n' ' ')" = "$DNS" ] || exit 33
 /usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || true
 /usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true
 exit 0
@@ -1401,16 +1412,17 @@ ms_fix_tailscale() { # 是否允許詢問（always）
 }
 
 ms_fix_primary_dns() {
-    [ "$(ms_primary_dns_raw)" = "$MS_DNS_PLACEHOLDER" ] && return 0
-    local svc script rc
+    ms_is_clash_dns "$(ms_primary_dns_raw)" && return 0
+    local svc script rc want
+    want=$(ms_clash_dns_for "$(ms_clash_version)")
     svc=$(ms_primary_service_name)
     [ -n "$svc" ] || { ms_line_bad 'DNS 设置改不回来'; return 1; }
     ms_admin_ensure repair || { ms_line_bad "$(ms_admin_fail_line)，DNS 设置改不回来"; return 1; }
     ms_step_begin fix '正在把 DNS 设置改回来……'
     script=$(ms_root_script_set_dns)
-    ms_root_run set-dns "$script" "$svc" "$MS_DNS_PLACEHOLDER"
+    ms_root_run set-dns "$script" "$svc" "$want"
     rc=$?
-    if [ "$rc" -eq 0 ] && [ "$(ms_primary_dns_raw)" = "$MS_DNS_PLACEHOLDER" ]; then
+    if [ "$rc" -eq 0 ] && [ "$(ms_primary_dns_raw)" = "$want" ]; then
         ms_step_end ok 'DNS 设置改回来了'
         ms_add_fix 'DNS 设置改回来了'
         return 0
@@ -1589,7 +1601,7 @@ ms_rollback_install() { # 關掉我們開的 Clash、移除這次裝的半成品
     if ms_clash_running; then ms_quit_clash || true; fi
     svc=$(ms_primary_service_name 2>/dev/null)
     if [ "$MS_GUARD_TOUCHED" = 1 ] && [ "$MS_GUARD_PREEXISTING" = 0 ]; then g="$MS_GUARD_SCRIPT"; fi
-    if [ -n "$svc" ] && [ "$(ms_primary_dns_raw)" = "$MS_DNS_PLACEHOLDER" ] && [ "$MS_ADMIN_READY" = 1 ]; then
+    if [ -n "$svc" ] && ms_is_clash_dns "$(ms_primary_dns_raw)" && [ "$MS_ADMIN_READY" = 1 ]; then
         ms_root_run restore-dns "$(ms_root_script_restore_dns)" "$svc" "$g" || true
     fi
     if [ "$MS_CLASH_INSTALLED_BY_US" = 1 ] && [ "$MS_ADMIN_READY" = 1 ]; then
@@ -1777,7 +1789,8 @@ ms_install_step5() {
     if ! ms_open_clash; then return 1; fi
     while :; do
         elapsed=$(( $(date +%s) - start ))
-        if [ "$imported" = 0 ] && ms_clash_running; then
+        # 要等虛擬網卡出現（Clash 完全啟動）才匯入；太早匯入，Clash 會說「正在檢查設定」而不套用。
+        if [ "$imported" = 0 ] && ms_clash_running && { ms_has_clash_tun || [ "$elapsed" -ge 35 ]; }; then
             sleep 2
             ms_import_subscription "$MS_SUB_URL" || true
             imported=1
@@ -1785,8 +1798,10 @@ ms_install_step5() {
         if [ "$imported" = 1 ] && ms_has_clash_tun && ms_where_is_tw; then
             return 0
         fi
-        if [ "$imported" = 1 ] && [ "$elapsed" -ge 45 ] && [ "$retry" = 0 ]; then
-            if ! ms_profile_present; then ms_import_subscription "$MS_SUB_URL" || true; fi
+        if [ "$imported" = 1 ] && [ "$elapsed" -ge 55 ] && [ "$retry" = 0 ]; then
+            # 線路已經在 Clash 裡但沒套用：重開一次就會套用；不重複匯入。
+            if ms_profile_present; then ms_quit_clash || true; ms_open_clash || true
+            else ms_import_subscription "$MS_SUB_URL" || true; fi
             retry=1
         fi
         [ "$elapsed" -ge 90 ] && return 1
@@ -1799,7 +1814,7 @@ ms_install_auto_fix_dns() {
         MS_CHK_OTHER=tailscale
         ms_fix_tailscale || true
     fi
-    if [ "$(ms_primary_dns_raw)" != "$MS_DNS_PLACEHOLDER" ]; then
+    if ! ms_is_clash_dns "$(ms_primary_dns_raw)"; then
         ms_fix_primary_dns || true
     fi
     if [ "$(ms_scutil_dns_now)" = other-vpn ]; then
@@ -2075,7 +2090,7 @@ ms_repair_open_clash() {
 ms_repair_actions() {
     ms_repair_open_clash || true
     ms_fix_switches_flow || true
-    if ms_clash_running && [ "$(ms_primary_dns_raw)" != "$MS_DNS_PLACEHOLDER" ]; then
+    if ms_clash_running && ! ms_is_clash_dns "$(ms_primary_dns_raw)"; then
         ms_fix_primary_dns || true
     fi
     if [ "$(ms_scutil_dns_now)" = tailscale ]; then

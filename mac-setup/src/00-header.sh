@@ -58,7 +58,9 @@ MS_CLASH_HELPER_DIR="/Library/PrivilegedHelperTools"
 MS_ROOT_DIR="/Library/Application Support/TWMac Setup"
 MS_TAILSCALE_CLI="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
 
+# Clash 開虛擬網卡時自己填的 DNS：2.5.x 只填一個，2.6.0 起填三個（順序固定）。
 MS_DNS_PLACEHOLDER="114.114.114.114"
+MS_DNS_PLACEHOLDER_26="114.114.114.114 223.5.5.5 1.1.1.1"
 MS_TAILSCALE_DNS="100.100.100.100"
 MS_MIN_MACOS=11
 MS_MIN_DISK_KB=1048576

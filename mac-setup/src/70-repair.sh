@@ -66,7 +66,7 @@ ms_repair_open_clash() {
 ms_repair_actions() {
     ms_repair_open_clash || true
     ms_fix_switches_flow || true
-    if ms_clash_running && [ "$(ms_primary_dns_raw)" != "$MS_DNS_PLACEHOLDER" ]; then
+    if ms_clash_running && ! ms_is_clash_dns "$(ms_primary_dns_raw)"; then
         ms_fix_primary_dns || true
     fi
     if [ "$(ms_scutil_dns_now)" = tailscale ]; then

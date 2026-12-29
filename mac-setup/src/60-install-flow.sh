@@ -156,7 +156,8 @@ ms_install_step5() {
     if ! ms_open_clash; then return 1; fi
     while :; do
         elapsed=$(( $(date +%s) - start ))
-        if [ "$imported" = 0 ] && ms_clash_running; then
+        # 要等虛擬網卡出現（Clash 完全啟動）才匯入；太早匯入，Clash 會說「正在檢查設定」而不套用。
+        if [ "$imported" = 0 ] && ms_clash_running && { ms_has_clash_tun || [ "$elapsed" -ge 35 ]; }; then
             sleep 2
             ms_import_subscription "$MS_SUB_URL" || true
             imported=1
@@ -164,8 +165,10 @@ ms_install_step5() {
         if [ "$imported" = 1 ] && ms_has_clash_tun && ms_where_is_tw; then
             return 0
         fi
-        if [ "$imported" = 1 ] && [ "$elapsed" -ge 45 ] && [ "$retry" = 0 ]; then
-            if ! ms_profile_present; then ms_import_subscription "$MS_SUB_URL" || true; fi
+        if [ "$imported" = 1 ] && [ "$elapsed" -ge 55 ] && [ "$retry" = 0 ]; then
+            # 線路已經在 Clash 裡但沒套用：重開一次就會套用；不重複匯入。
+            if ms_profile_present; then ms_quit_clash || true; ms_open_clash || true
+            else ms_import_subscription "$MS_SUB_URL" || true; fi
             retry=1
         fi
         [ "$elapsed" -ge 90 ] && return 1
@@ -178,7 +181,7 @@ ms_install_auto_fix_dns() {
         MS_CHK_OTHER=tailscale
         ms_fix_tailscale || true
     fi
-    if [ "$(ms_primary_dns_raw)" != "$MS_DNS_PLACEHOLDER" ]; then
+    if ! ms_is_clash_dns "$(ms_primary_dns_raw)"; then
         ms_fix_primary_dns || true
     fi
     if [ "$(ms_scutil_dns_now)" = other-vpn ]; then

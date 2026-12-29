@@ -11,7 +11,7 @@ ms_dns_collect() {
     [ "$strict" = true ] && MS_CHK_STRICT=1
     ipv6=$(ms_yaml_top_get "$ef" ipv6 | tr 'A-Z' 'a-z')
     [ "$ipv6" = false ] && MS_CHK_IPV6=1
-    [ "$(ms_primary_dns_raw)" = "$MS_DNS_PLACEHOLDER" ] && MS_CHK_PRIM=1
+    ms_is_clash_dns "$(ms_primary_dns_raw)" && MS_CHK_PRIM=1
     state=$(ms_scutil_dns_now)
     case "$state" in
         tailscale) MS_CHK_OTHER=tailscale; MS_CHK_OTHER_NAME="Tailscale" ;;
@@ -129,9 +129,10 @@ ms_root_script_set_dns() {
 set -u
 umask 022
 SVC="$1"; DNS="$2"
-/usr/sbin/networksetup -setdnsservers "$SVC" "$DNS" || exit 31
+# DNS 可能是用空格隔開的好幾個，刻意不加引號。
+/usr/sbin/networksetup -setdnsservers "$SVC" $DNS || exit 31
 OUT=$(/usr/sbin/networksetup -getdnsservers "$SVC" 2>&1) || exit 32
-[ "$OUT" = "$DNS" ] || exit 33
+[ "$(printf '%s' "$OUT" | /usr/bin/tr '\n' ' ')" = "$DNS" ] || exit 33
 /usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || true
 /usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true
 exit 0
@@ -192,16 +193,17 @@ ms_fix_tailscale() { # 是否允許詢問（always）
 }
 
 ms_fix_primary_dns() {
-    [ "$(ms_primary_dns_raw)" = "$MS_DNS_PLACEHOLDER" ] && return 0
-    local svc script rc
+    ms_is_clash_dns "$(ms_primary_dns_raw)" && return 0
+    local svc script rc want
+    want=$(ms_clash_dns_for "$(ms_clash_version)")
     svc=$(ms_primary_service_name)
     [ -n "$svc" ] || { ms_line_bad 'DNS 设置改不回来'; return 1; }
     ms_admin_ensure repair || { ms_line_bad "$(ms_admin_fail_line)，DNS 设置改不回来"; return 1; }
     ms_step_begin fix '正在把 DNS 设置改回来……'
     script=$(ms_root_script_set_dns)
-    ms_root_run set-dns "$script" "$svc" "$MS_DNS_PLACEHOLDER"
+    ms_root_run set-dns "$script" "$svc" "$want"
     rc=$?
-    if [ "$rc" -eq 0 ] && [ "$(ms_primary_dns_raw)" = "$MS_DNS_PLACEHOLDER" ]; then
+    if [ "$rc" -eq 0 ] && [ "$(ms_primary_dns_raw)" = "$want" ]; then
         ms_step_end ok 'DNS 设置改回来了'
         ms_add_fix 'DNS 设置改回来了'
         return 0

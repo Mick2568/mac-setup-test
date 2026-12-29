@@ -16,6 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-latest, macos-15-intel]
+        clash: ["2.5.10", "2.6.0"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -26,4 +27,6 @@ jobs:
       - name: Build
         run: bash mac-setup/build.sh
       - name: Live test
+        env:
+          LIVE_CLASH_VERSION: ${{ matrix.clash }}
         run: bash mac-setup/live-test.sh mac-setup/dist/twmac-mac-setup.sh

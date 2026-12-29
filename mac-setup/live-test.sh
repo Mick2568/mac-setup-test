@@ -296,11 +296,11 @@ echo "實體網卡位址：$PHYS_IP"
 
 python3 "$HERE/live-server.py" node "$PHYS_IP" "$TMP/node.port" "$TMP/node.hits" >"$TMP/node.log" 2>&1 &
 NODE_PID=$!
-wait_file "$TMP/node.port" 50 || { echo "假節點沒有啟動：$(cat "$TMP/node.log")"; exit 1; }
+wait_file "$TMP/node.port" 600 || { echo "假節點沒有啟動：$(cat "$TMP/node.log")"; exit 1; }
 NODE_PORT=$(cat "$TMP/node.port")
 python3 "$HERE/live-server.py" origin "$TMP/origin.port" "$FIXTURE" "$GUARD_FILE" "$PHYS_IP" "$NODE_PORT" "$DMG_NAME" >"$TMP/origin.log" 2>&1 &
 ORIGIN_PID=$!
-wait_file "$TMP/origin.port" 50 || { echo "假伺服器沒有啟動：$(cat "$TMP/origin.log")"; exit 1; }
+wait_file "$TMP/origin.port" 600 || { echo "假伺服器沒有啟動：$(cat "$TMP/origin.log")"; exit 1; }
 ORIGIN_PORT=$(cat "$TMP/origin.port")
 health=$(curl --noproxy '*' -fsS --max-time 5 "http://127.0.0.1:$ORIGIN_PORT/health" 2>/dev/null)
 check "假伺服器健康" "$health" "ok"

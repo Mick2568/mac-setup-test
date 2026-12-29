@@ -1,0 +1,29 @@
+name: Mac setup live test
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    # Apple 晶片與 Intel 各一；live-test 自己開假節點、假訂閱、假 claim／where 伺服器。
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Unit tests
+        run: bash mac-setup/test.sh
+      - name: Build
+        run: bash mac-setup/build.sh
+      - name: Live test
+        run: bash mac-setup/live-test.sh mac-setup/dist/twmac-mac-setup.sh

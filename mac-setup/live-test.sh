@@ -19,7 +19,7 @@ ENGINE="${1:-$HERE/dist/twmac-mac-setup.sh}"
 case "$ENGINE" in /*) ;; *) ENGINE="$(cd "$(dirname "$ENGINE")" && pwd)/$(basename "$ENGINE")" ;; esac
 
 for c in python3 curl shasum scutil networksetup dscacheutil osascript; do
-    command -v "$c" >/dev/null 2>&1 || { echo "缺少系统工具：$c，没有执行任何测试。"; exit 1; }
+    command -v "$c" >/dev/null 2>&1 || { echo "缺少系统工具：${c}，没有执行任何测试。"; exit 1; }
 done
 if ! sudo -n true >/dev/null 2>&1; then
     echo "测试机需要免密码 sudo，没有执行任何测试。"
@@ -163,7 +163,7 @@ run_copy() { # 副本名 log 檔 [參數…]
     local name="$1" log="$2"
     shift 2
     (
-        PATH="${RUN_PATH_PREFIX:+$RUN_PATH_PREFIX:}$TMP/fakebin:$PATH" \
+        LIVE_FAKE_PATH="${RUN_PATH_PREFIX:+$RUN_PATH_PREFIX:}$TMP/fakebin" \
         FAKE_OSA_QUEUE="$TMP/osa_queue" \
         FAKE_SCUTIL_DNS_FILE="${FAKE_SCUTIL_DNS_FILE:-}" \
         bash "$TMP/copies/$name.sh" "$@"
@@ -231,7 +231,9 @@ make_copy() { # 名稱 main|bad|unreach
             hkbase="$base/hk"
             ;;
     esac
-    sed -e "s|^MS_BASE=.*|MS_BASE=\"$base\"|" \
+    # 正式碼會重設 PATH；只在測試副本把替身目錄接在前面。
+    sed -e 's|^    PATH="/usr/bin:/bin:/usr/sbin:/sbin"$|    PATH="$LIVE_FAKE_PATH:/usr/bin:/bin:/usr/sbin:/sbin"|' \
+        -e "s|^MS_BASE=.*|MS_BASE=\"$base\"|" \
         -e "s|^MS_CLAIM_URL=.*|MS_CLAIM_URL=\"http://127.0.0.1:$ORIGIN_PORT/setup/claim\"|" \
         -e "s|^MS_WHERE_URL=.*|MS_WHERE_URL=\"http://where.twmac.test/setup/where\"|" \
         -e "s|^MS_GUARD_URL=.*|MS_GUARD_URL=\"http://127.0.0.1:$ORIGIN_PORT/download/twmac-netguard-mac.bash\"|" \
@@ -240,6 +242,7 @@ make_copy() { # 名稱 main|bad|unreach
         -e "s|^MS_GH_BASE=.*|MS_GH_BASE=\"$ghbase\"|" \
         -e "s|^MS_SUB_PREFIX=.*|MS_SUB_PREFIX=\"http://127.0.0.1:$ORIGIN_PORT/s/\"|" \
         "$ENGINE" > "$out" || return 1
+    grep -qF 'PATH="$LIVE_FAKE_PATH:' "$out" || return 1
     if grep -q '^MS_HK_BASE="__HK_BASE__"$' "$out" || grep -q '^MS_BASE="https://my.twmac.cc"' "$out" ||
         grep -q '^MS_SUB_PREFIX="https://sub' "$out"; then
         return 1

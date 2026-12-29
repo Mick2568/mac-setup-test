@@ -38,12 +38,9 @@ ms_fix_switches_flow() {
         ms_step_end bad 'Clash 设置改不了'
         return 1
     fi
-    if ! ms_backup_config "$MS_CFG_DIR"; then
+    if ! ms_backup_config "$MS_CFG_DIR" || ! ms_fix_switches; then
         ms_step_end bad 'Clash 设置改不了'
-        return 1
-    fi
-    if ! ms_fix_switches; then
-        ms_step_end bad 'Clash 设置改不了'
+        ms_repair_switches_restart || true # 已經退出 Clash，要打開回來，免得守護擋網
         return 1
     fi
     if [ ! -f "$MS_LAUNCH_AGENT" ]; then ms_write_launch_agent || true; fi

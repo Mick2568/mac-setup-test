@@ -76,7 +76,7 @@ ms_dns_print_lines() {
 }
 
 ms_add_fix() { # 固定字串
-    if [ -n "$MS_FIXES_DONE" ]; then MS_FIXES_DONE="$MS_FIXES_DONE、$1"; else MS_FIXES_DONE="$1"; fi
+    if [ -n "$MS_FIXES_DONE" ]; then MS_FIXES_DONE="${MS_FIXES_DONE}、$1"; else MS_FIXES_DONE="$1"; fi
 }
 
 ms_onoff() { [ "$1" = 1 ] && printf '好\n' || printf '不好\n'; }
@@ -85,7 +85,7 @@ ms_clipboard_summary() { # 去識別化結果（放剪貼簿）；不含密碼�
     local ver clash_state guard first hi
     ver=$(ms_macos_version)
     if [ -e "$MS_APP" ]; then clash_state="$(ms_clash_version)"; else clash_state='未安装'; fi
-    if ms_clash_running; then clash_state="$clash_state，正在运行"; else clash_state="$clash_state，没有运行"; fi
+    if ms_clash_running; then clash_state="${clash_state}，正在运行"; else clash_state="${clash_state}，没有运行"; fi
     guard=$(ms_guard_status_text)
     printf 'TWMac DNS 检查结果\n'
     printf '时间：%s\n' "$(date '+%Y-%m-%d %H:%M')"

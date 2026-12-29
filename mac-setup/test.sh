@@ -31,6 +31,8 @@ check "0.4 合成檔有 __HK_BASE__ 佔位" "1" "$(grep -c '^MS_HK_BASE="__HK_BA
 for f in "$HERE/build.sh" "$HERE/test.sh" "$DIST"; do
     check "0.5 語法通過 $(basename "$f")" "0" "$(vrc bash -n "$f")"
 done
+# macOS 的 bash 3.2 會把緊接的中文標點吃進變數名稱，一律要寫 ${名稱}。
+check "0.5c 變數後面不可直接接中文" "0" "$(cat "$HERE"/src/*.sh "$HERE"/*.sh | tr -d '\t' | LC_ALL=C grep -cE '\$[A-Za-z_][A-Za-z0-9_]*[^ -~]')"
 if [ -f "$HERE/live-test.sh" ]; then
     check "0.5b 語法通過 live-test.sh" "0" "$(vrc bash -n "$HERE/live-test.sh")"
 fi

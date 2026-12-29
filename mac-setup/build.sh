@@ -28,4 +28,4 @@ bash -n "$tmp" || die "合成档语法检查没通过"
 chmod 755 "$tmp"
 mv -f "$tmp" "$OUT" || die "无法写入 $OUT"
 trap - EXIT
-echo "已产出 $OUT（$(wc -c < "$OUT" | tr -d ' ') 字节）"
+echo "已产出 ${OUT}（$(wc -c < "$OUT" | tr -d ' ') 字节）"

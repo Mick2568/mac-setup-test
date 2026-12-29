@@ -49,6 +49,32 @@ hasnotf() {
     if grep -qE -- "$3" "$2" 2>/dev/null; then bad "$1（$2 不該出現 $3）"; else ok "$1"; fi
 }
 
+finish() { # 印出結果；有失敗就附上畫面（測試資料全是假的）
+    local f
+    if [ "$FAIL" -gt 0 ]; then
+        for f in "$TMP"/*.log; do
+            echo "----- ${f##*/}"
+            tr '\r' '\n' < "$f" | tail -n 150
+        done
+    fi
+    echo
+    echo "PASS $PASS / FAIL $FAIL"
+}
+
+watch_clash() { # 安裝失敗會自動收掉，所以邊裝邊記 Clash 的狀態
+    local n=0
+    while [ "$n" -lt 14 ]; do
+        sleep 10
+        n=$((n + 1))
+        echo "=== $((n * 10)) 秒"
+        pgrep -lf 'clash-verge|verge-mihomo' | cut -c1-160
+        ifconfig | grep -B4 'inet 198\.' | grep -E '^utun|inet '
+        scutil --dns | grep -E 'nameserver|if_index' | head -n 4
+        ls "$CFG" "$CFG/profiles" 2>/dev/null | tr '\n' ' '; echo
+        find "$CFG/logs" -type f 2>/dev/null | while IFS= read -r f; do echo "# ${f##*/}"; tail -n 12 "$f"; done
+    done
+}
+
 primary_service_name() {
     local id
     id=$(printf 'show State:/Network/Global/IPv4\nquit\n' | scutil 2>/dev/null | sed -n 's/^[[:space:]]*PrimaryService[[:space:]]*:[[:space:]]*//p' | head -n 1)
@@ -317,8 +343,11 @@ echo "主要網路服務：$SVC"
 
 # ---------- 1. 乾淨狀態完整安裝 ----------
 queue_answers
+watch_clash > "$TMP/watch.log" 2>&1 &
+WATCH_PID=$!
 run_copy main "$TMP/main.log" "$GOOD_CODE"
 RC=$?
+kill "$WATCH_PID" 2>/dev/null || true
 check "1.1 乾淨安裝結束碼 0" "$RC" "0"
 hasf "1.2 顯示裝好了" "$TMP/main.log" '装好了'
 hasf "1.3 顯示斷網守護保護中" "$TMP/main.log" '断网守护保护中'
@@ -352,6 +381,8 @@ hasf "1.21 紀錄檔有 install.ok" "$HOME/Library/Logs/TWMacMacSetup.log" 'inst
 check "1.22 紀錄檔只有本人可讀" "600" "$(stat -f '%Lp' "$HOME/Library/Logs/TWMacMacSetup.log" 2>/dev/null)"
 hasnotf "1.23 紀錄檔沒有代碼、網址、IP" "$HOME/Library/Logs/TWMacMacSetup.log" "$GOOD_CODE|sub\.stonebridgecargo|://|114\.114|198\.18"
 check "1.24 暫存已清乾淨" "0" "$(temp_leftovers)"
+
+if [ "$RC" -ne 0 ]; then finish; exit 1; fi # 裝不起來，後面都不用測
 
 # ---------- 2. 重現 12-29：刪掉 114，檢查會報漏；修復後變好（守護開著） ----------
 sudo networksetup -setdnsservers "$SVC" Empty >/dev/null 2>&1 || true
@@ -489,12 +520,5 @@ check "7.23 密碼取消暫存清乾淨" "0" "$(temp_leftovers)"
 if network_ok; then ok "7.24 密碼取消後網路可用"; else bad "7.24 密碼取消後網路可用"; fi
 RUN_PATH_PREFIX=""
 
-if [ "$FAIL" -gt 0 ]; then # 測試資料全是假的，可以印出畫面找原因
-    for f in "$TMP"/*.log; do
-        echo "----- ${f##*/}"
-        tr '\r' '\n' < "$f" | tail -n 60
-    done
-fi
-echo
-echo "PASS $PASS / FAIL $FAIL"
+finish
 [ "$FAIL" -eq 0 ]

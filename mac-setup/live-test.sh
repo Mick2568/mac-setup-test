@@ -489,6 +489,12 @@ check "7.23 密碼取消暫存清乾淨" "0" "$(temp_leftovers)"
 if network_ok; then ok "7.24 密碼取消後網路可用"; else bad "7.24 密碼取消後網路可用"; fi
 RUN_PATH_PREFIX=""
 
+if [ "$FAIL" -gt 0 ]; then # 測試資料全是假的，可以印出畫面找原因
+    for f in "$TMP"/*.log; do
+        echo "----- ${f##*/}"
+        tr '\r' '\n' < "$f" | tail -n 60
+    done
+fi
 echo
 echo "PASS $PASS / FAIL $FAIL"
 [ "$FAIL" -eq 0 ]

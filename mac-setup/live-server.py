@@ -151,7 +151,7 @@ class OriginHandler(BaseHTTPRequestHandler):
             return
         port = self.server.server_address[1]
         url = f"http://127.0.0.1:{port}/s/{TOKEN}"
-        self._send(200, json.dumps({"url": url}).encode(), "application/json")
+        self._send(200, json.dumps({"url": url}, separators=(",", ":")).encode(), "application/json")
 
 
 def run_origin(port_file, fixture_path, guard_path, phys_ip, node_port, dmg_name):

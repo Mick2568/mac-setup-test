@@ -1202,10 +1202,7 @@ function Scenario-Window {
         Save-Shot '4-fixing'
         Test-Check (Wait-Condition { (Get-TunYamlValue $script:EffectiveYaml 'strict-route') -eq 'true' } 40) '視窗：同意後嚴格路由已打開'
         Start-Sleep -Seconds 15
-        foreach ($window in @(Get-Process -Name 'clash-verge' -ErrorAction SilentlyContinue)) { try { [void]$window.CloseMainWindow() } catch { } }
-        [void](New-Object -ComObject WScript.Shell).AppActivate($app.Id)
-        Start-Sleep -Seconds 1
-        Save-Shot '5-fixed'
+        Save-Shot '5-fixed' # 不幫忙關 Clash 視窗：要看得到我們的結果沒有被蓋住
         [void]$app.CloseMainWindow()
         Test-Check ($app.WaitForExit(8000)) '視窗：關得掉'
         Test-CheckClean '視窗修復後'

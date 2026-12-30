@@ -40,6 +40,7 @@ namespace Twmac.WinSetup
         private const int OpenWaitSeconds = 20;
         private const int RestartWaitSeconds = 40;
         private const int StableWaitSeconds = 20;
+        private const int StableTimes = 3;
         private const int PollMs = 500;
 
         private sealed class RepairState
@@ -126,8 +127,14 @@ namespace Twmac.WinSetup
                 return Finish(result, DnsOutcome.Cancelled, st, DnsFault.General);
             }
             CallPhase(phase, DnsPhase.Rechecking);
-            WaitUntilStable(st);
+            bool settled = WaitUntilStable(st);
             CheckAll(result, progress, st, true);
+            if (settled && !_cancel && !AllGood(result))
+            {
+                // 穩定後又變壞：多半是 Clash 剛好在換核心，等它換完再查一次。
+                WaitUntilStable(st);
+                CheckAll(result, progress, st, true);
+            }
             if (_cancel)
             {
                 if (_clashClosed) SafeReopen();
@@ -432,15 +439,19 @@ namespace Twmac.WinSetup
             }
         }
 
-        // Clash 重開後網卡會先出現，DNS 要再幾秒才接手；等穩定了才複查，免得把修好的報成沒修好。
+        // Clash 重開後網卡會先出現，DNS 要再幾秒才接手，中間還會換一次核心；
+        // 連續幾次都正常才算穩定，免得把修好的報成沒修好。
         private bool WaitUntilStable(RepairState st)
         {
             if (!st.Reopened) return false;
             DateTime started = _system.UtcNow;
+            int good = 0;
             while (!_cancel && (_system.UtcNow - started).TotalSeconds < StableWaitSeconds)
             {
-                if (_system.HasTunAdapter() && EffectiveOk(EffectiveText()) &&
-                    ResolvesToFakeIp(DnsProbe.RandomHost()) && !_system.IsDnsBypassLeaking()) return true;
+                bool ok = _system.HasTunAdapter() && EffectiveOk(EffectiveText()) &&
+                    ResolvesToFakeIp(DnsProbe.RandomHost()) && !_system.IsDnsBypassLeaking();
+                good = ok ? good + 1 : 0;
+                if (good >= StableTimes) return true;
                 _system.Sleep(1000);
             }
             return false;

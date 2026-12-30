@@ -16,6 +16,7 @@
   - `ElevatedHost.cs`、`ElevatedSession.cs`、`ElevatedWorker.cs`、`Hardening.cs`、`Inputs.cs`、`Interfaces.cs`、`LaunchSafety.cs`、`Layout.cs`、`MachineBase.cs`
   - `OsSupport.cs`、`PayloadStore.cs`、`Pins.cs`、`PipeLink.cs`、`ProcessRunner.cs`、`RealAdminSystem.cs`、`RealSystem.cs`、`RealSystemDns.cs`
   - `SetupFlow.cs`、`SetupLog.cs`、`SetupTypes.cs`、`YamlEdit.cs`
+- `win-setup/live/TWMac-DNS.exe`（`build.ps1 -Dns` 編出來的檔，只放測試倉庫；沒有就跳過視窗測試）
 - `win-setup/app.manifest`
 - `net-guard/src/Json.cs`
 - `worker/downloads/TWMac-NetGuard.exe`

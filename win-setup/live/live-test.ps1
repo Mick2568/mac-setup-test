@@ -1163,6 +1163,55 @@ function Scenario-Limited {
         Scenario-StrictRouteOff
     } finally { $script:Limited = $false }
 }
+# ---------- 真的視窗：開 TWMac-DNS.exe、按主按鈕、每一步截圖 ----------
+function Save-Shot([string]$Name) {
+    if (-not $env:LIVE_SHOTS) { return }
+    New-Item -ItemType Directory -Force -Path $env:LIVE_SHOTS | Out-Null
+    $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bitmap = New-Object Drawing.Bitmap $size.Width, $size.Height
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    try {
+        $graphics.CopyFromScreen($size.Location, [Drawing.Point]::Empty, $size.Size)
+        $bitmap.Save((Join-Path $env:LIVE_SHOTS ($script:ClashVersion + '-' + $Name + '.png')))
+    } finally { $graphics.Dispose(); $bitmap.Dispose() }
+}
+function Send-Enter($Process) {
+    [void](New-Object -ComObject WScript.Shell).AppActivate($Process.Id)
+    Start-Sleep -Milliseconds 600
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+}
+function Scenario-Window {
+    $exe = Join-Path $script:LiveDir 'TWMac-DNS.exe'
+    if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { Write-Host '沒有 TWMac-DNS.exe，跳過視窗測試'; return }
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    Test-Check (Set-FaultStrictOff) '視窗：先關掉嚴格路由'
+    foreach ($window in @(Get-Process -Name 'clash-verge' -ErrorAction SilentlyContinue)) { try { [void]$window.CloseMainWindow() } catch { } }
+    $app = Start-Process -FilePath $exe -PassThru
+    try {
+        Start-Sleep -Seconds 4
+        Test-Check (-not $app.HasExited) '視窗：打得開'
+        Save-Shot '1-start'
+        Send-Enter $app
+        Start-Sleep -Milliseconds 700
+        Save-Shot '2-checking'
+        Start-Sleep -Seconds 12
+        Save-Shot '3-ask'
+        Test-Check ((Get-TunYamlValue $script:ConfigYaml 'strict-route') -eq 'false') '視窗：還沒同意就沒有改設定'
+        Send-Enter $app
+        Start-Sleep -Seconds 1
+        Save-Shot '4-fixing'
+        Test-Check (Wait-Condition { (Get-TunYamlValue $script:EffectiveYaml 'strict-route') -eq 'true' } 40) '視窗：同意後嚴格路由已打開'
+        Start-Sleep -Seconds 15
+        foreach ($window in @(Get-Process -Name 'clash-verge' -ErrorAction SilentlyContinue)) { try { [void]$window.CloseMainWindow() } catch { } }
+        [void](New-Object -ComObject WScript.Shell).AppActivate($app.Id)
+        Start-Sleep -Seconds 1
+        Save-Shot '5-fixed'
+        [void]$app.CloseMainWindow()
+        Test-Check ($app.WaitForExit(8000)) '視窗：關得掉'
+        Test-CheckClean '視窗修復後'
+        Test-Check (Test-ProcessRunning @('clash-verge')) '視窗：關掉後 Clash 還開著'
+    } finally { if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force } }
+}
 function Run-Scenario([string]$Name, [scriptblock]$Body) {
     Write-Host ''
     Write-Host ('=== ' + $Name + '（剩餘 ' + (Get-RemainingSeconds) + ' 秒）')
@@ -1230,6 +1279,7 @@ try {
     Run-Scenario '六、全部網域名稱解析規則' { Scenario-NameRule }
     Run-Scenario '七、合併設定想關嚴格路由' { Scenario-Overridden }
     Run-Scenario '八、守護開著檢查與修復' { Scenario-Guard }
+    Run-Scenario '九、真的視窗從頭按到尾' { Scenario-Window }
 } catch {
     Add-Fail ('腳本異常：' + $_.Exception.Message)
 } finally {

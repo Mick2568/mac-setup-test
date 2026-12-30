@@ -25,4 +25,12 @@ jobs:
         shell: powershell
         env:
           LIVE_CLASH_VERSION: ${{ matrix.clash }}
+          LIVE_SHOTS: ${{ github.workspace }}\shots
         run: powershell -ExecutionPolicy Bypass -File win-setup\live\live-test.ps1
+      - name: Upload window shots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.clash }}
+          path: shots
+          if-no-files-found: ignore

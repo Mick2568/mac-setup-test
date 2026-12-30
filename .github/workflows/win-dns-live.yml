@@ -1,0 +1,28 @@
+name: Windows DNS live test
+
+on:
+  push:
+    branches:
+      - test/win-dns-live
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    # 只在 GitHub 的 windows-latest 測試機跑真的 Clash Verge 2.5.10 與 2.6.0。
+    strategy:
+      fail-fast: false
+      matrix:
+        clash: ["2.5.10", "2.6.0"]
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Live test (Clash Verge ${{ matrix.clash }})
+        shell: powershell
+        env:
+          LIVE_CLASH_VERSION: ${{ matrix.clash }}
+        run: powershell -ExecutionPolicy Bypass -File win-setup\live\live-test.ps1

@@ -16,6 +16,7 @@
   - `ElevatedHost.cs`、`ElevatedSession.cs`、`ElevatedWorker.cs`、`Hardening.cs`、`Inputs.cs`、`Interfaces.cs`、`LaunchSafety.cs`、`Layout.cs`、`MachineBase.cs`
   - `OsSupport.cs`、`PayloadStore.cs`、`Pins.cs`、`PipeLink.cs`、`ProcessRunner.cs`、`RealAdminSystem.cs`、`RealSystem.cs`、`RealSystemDns.cs`
   - `SetupFlow.cs`、`SetupLog.cs`、`SetupTypes.cs`、`YamlEdit.cs`
+- `win-setup/app.manifest`
 - `net-guard/src/Json.cs`
 - `worker/downloads/TWMac-NetGuard.exe`
 
@@ -39,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File win-setup\live\live-test.ps1
    - 開 IPv6（先跑 `repair no` 確認不改設定，再跑 `repair yes`）；
    - 關掉 Clash；
    - 新增全部網域（`.`）的名稱解析規則指向本機測試 DNS 應答器，確認第 7 項不好且第 6 項說得出被占用；
-   - 用 Clash Verge 的合併設定把 `strict-route` 固定成 `false`，修復後必須得到設定被蓋掉的代號 `D3-0005`；
+   - 用 Clash Verge 的合併設定想把 `strict-route` 關掉，修復後仍必須七項全過（實測 Clash 以 `config.yaml` 為準）；
    - 安裝並開啟原版 `TWMac-NetGuard.exe` 守護，檢查與修復都要正常，最後解除安裝。
 4. 每個情境前後都印出七項結果並判斷，除 `LiveDns` 外另用 `Resolve-DnsName` 查隨機網址是否拿到 `198.18`，以及用綁定實體網卡來源位址的原始 UDP 53 查詢自己的 DNS（只看有沒有任何回應）。修復前後也比對 `verge.yaml`、`config.yaml`，除四項設定外逐行相同。
 5. 任何逾時都會中止子程序；整份腳本有總時間上限，`finally` 會移除測試用名稱解析規則、關閉測試用 DNS 應答器、解除安裝守護、停掉 Clash 核心與服務，並還原四個設定。

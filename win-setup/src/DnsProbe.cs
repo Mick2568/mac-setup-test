@@ -13,20 +13,24 @@ namespace Twmac.WinSetup
         private static readonly string[] VirtualWords =
         {
             "loopback", "teredo", "isatap", "6to4", "npcap", "virtualbox host-only",
-            "vmware network adapter vmnet", "hyper-v virtual ethernet adapter"
+            "vmware network adapter vmnet"
         };
 
         // 已接上的實體網卡才做旁路實測；Clash、VPN、回送、通道類與常見虛擬交換器都排除。
+        // 寬頻撥號與行動網路也是客人真正上網的線路。Hyper-V 網卡有閘道時（外部交換器）就是上網的那張，WSL 用的沒有閘道。
         public static bool IsPhysicalAdapter(NetworkInterfaceType type, OperationalStatus status,
-            string name, string description)
+            string name, string description, bool hasGateway)
         {
             if (status != OperationalStatus.Up) return false;
-            if (type != NetworkInterfaceType.Ethernet && type != NetworkInterfaceType.Wireless80211) return false;
+            if (type != NetworkInterfaceType.Ethernet && type != NetworkInterfaceType.Wireless80211 &&
+                type != NetworkInterfaceType.Ppp && type != NetworkInterfaceType.Wwanpp &&
+                type != NetworkInterfaceType.Wwanpp2) return false;
             if (string.IsNullOrEmpty(name)) name = "";
             if (string.IsNullOrEmpty(description)) description = "";
             if (MachineBase.IsTunAdapter(name, description)) return false;
             if (VpnLabel(name, description) != null) return false;
             string text = (name + "|" + description).ToLowerInvariant();
+            if (!hasGateway && text.IndexOf("hyper-v virtual ethernet adapter", StringComparison.Ordinal) >= 0) return false;
             foreach (string word in VirtualWords)
             {
                 if (text.IndexOf(word, StringComparison.Ordinal) >= 0) return false;

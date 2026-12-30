@@ -88,13 +88,7 @@ namespace Twmac.WinSetup
             catch { }
             if (!installed) return "没有安装";
             bool blocking = true;
-            try
-            {
-                Dictionary<string, object> config =
-                    Json.TryObject(system.ReadText(system.Layout.GuardConfigFile) ?? string.Empty);
-                object enabled;
-                blocking = config == null || !config.TryGetValue("enabled", out enabled) || !false.Equals(enabled);
-            }
+            try { blocking = SetupFlow.GuardBlocking(system); }
             catch { blocking = true; }
             return blocking ? "已安装，保护中" : "已安装，未保护";
         }

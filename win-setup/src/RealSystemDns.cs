@@ -105,7 +105,12 @@ namespace Twmac.WinSetup
         private static bool IsExistingExe(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
-            try { return File.Exists(path) && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase); }
+            // 只認 Clash Verge 本體，不可把同資料夾的解除安裝程式當成它打開。
+            try
+            {
+                return File.Exists(path) &&
+                    string.Equals(Path.GetFileName(path), Pins.MainExe, StringComparison.OrdinalIgnoreCase);
+            }
             catch { return false; }
         }
 
@@ -255,11 +260,12 @@ namespace Twmac.WinSetup
             {
                 foreach (NetworkInterface adapter in NetworkInterface.GetAllNetworkInterfaces())
                 {
-                    if (!DnsProbe.IsPhysicalAdapter(adapter.NetworkInterfaceType, adapter.OperationalStatus,
-                        adapter.Name, adapter.Description)) continue;
                     IPInterfaceProperties properties;
                     try { properties = adapter.GetIPProperties(); }
                     catch { continue; }
+                    bool gateway = HasGateway(properties);
+                    if (!DnsProbe.IsPhysicalAdapter(adapter.NetworkInterfaceType, adapter.OperationalStatus,
+                        adapter.Name, adapter.Description, gateway)) continue;
                     IPAddress source = null;
                     foreach (UnicastIPAddressInformation uni in properties.UnicastAddresses)
                     {
@@ -271,9 +277,15 @@ namespace Twmac.WinSetup
                         }
                     }
                     if (source == null) continue;
+                    List<IPAddress> servers = new List<IPAddress>();
                     foreach (IPAddress dns in properties.DnsAddresses)
                     {
-                        if (dns.AddressFamily != AddressFamily.InterNetwork) continue;
+                        if (dns.AddressFamily == AddressFamily.InterNetwork) servers.Add(dns);
+                    }
+                    // 能上網但只給 IPv6 DNS 的線路：改問公開 DNS，不可沒問就當作沒漏。
+                    if (servers.Count == 0 && gateway) servers.Add(IPAddress.Parse("223.5.5.5"));
+                    foreach (IPAddress dns in servers)
+                    {
                         ProbeTarget target = new ProbeTarget();
                         target.Source = source;
                         target.Dns = dns;
@@ -283,6 +295,15 @@ namespace Twmac.WinSetup
             }
             catch { }
             return targets;
+        }
+
+        private static bool HasGateway(IPInterfaceProperties properties)
+        {
+            foreach (GatewayIPAddressInformation item in properties.GatewayAddresses)
+            {
+                if (item.Address.AddressFamily == AddressFamily.InterNetwork) return true;
+            }
+            return false;
         }
 
         private static bool Probe(ProbeTarget target)

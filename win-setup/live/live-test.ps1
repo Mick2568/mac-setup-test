@@ -57,7 +57,6 @@ $script:LocalProfileUid = 'Ltwmaclivedns'
 $script:MergeUid = 'Mtwmaclivedns'
 $script:GuardInstalledExe = Join-Path $env:ProgramFiles 'TWMAC NetGuard\NetGuard.exe'
 $script:GuardService = 'TwmacNetGuard'
-$script:OverriddenCode = 'D3-0005'
 $script:NrptKey = ''
 $script:DnsResponderJob = $null
 $script:GuardAttempted = $false
@@ -126,13 +125,13 @@ function Invoke-Process {
             try { & taskkill.exe /T /F /PID $proc.Id 2>$null | Out-Null } catch { }
             try { [void]$proc.WaitForExit(5000) } catch { }
             $text = ''
-            try { $text = [IO.File]::ReadAllText($outFile, [Text.Encoding]::UTF8) } catch { }
+            $text = [string](Read-Utf8 $outFile)
             return @{ Code = -2; Out = $text.Trim(); Err = ('逾時 ' + $limit + ' 秒') }
         }
         $text = ''
         $err = ''
-        try { $text = [IO.File]::ReadAllText($outFile, [Text.Encoding]::UTF8) } catch { }
-        try { $err = [IO.File]::ReadAllText($errFile, [Text.Encoding]::UTF8) } catch { }
+        $text = [string](Read-Utf8 $outFile)
+        $err = [string](Read-Utf8 $errFile)
         $code = -1
         try { if ($null -ne $proc.ExitCode) { $code = [int]$proc.ExitCode } } catch { }
         return @{ Code = $code; Out = $text.Trim(); Err = $err.Trim() }
@@ -148,10 +147,10 @@ function Invoke-Limited([string]$FilePath, [string]$ArgumentLine, [int]$TimeoutS
     $cmd = Join-Path $script:Temp ('limited-' + $id + '.cmd')
     $body = "@echo off`r`n""$FilePath"" $ArgumentLine > ""$out"" 2>&1`r`necho %ERRORLEVEL%> ""$done""`r`n"
     [IO.File]::WriteAllText($cmd, $body, [Text.Encoding]::ASCII)
-    & runas.exe /trustlevel:0x20000 /machine:amd64 ('cmd.exe /c "' + $cmd + '"') | Out-Null
+    $shown = (& runas.exe /trustlevel:0x20000 /machine:amd64 ('cmd.exe /c ' + $cmd) 2>&1 | Out-String).Trim()
     $deadline = (Get-Date).AddSeconds((Limit-Seconds $TimeoutSeconds))
     while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $done)) { Start-Sleep -Milliseconds 300 }
-    if (-not (Test-Path -LiteralPath $done)) { return @{ Code = -2; Out = [string](Read-Utf8 $out); Err = '一般權限執行逾時' } }
+    if (-not (Test-Path -LiteralPath $done)) { return @{ Code = -2; Out = [string](Read-Utf8 $out); Err = ('一般權限執行逾時 ' + $shown) } }
     Start-Sleep -Milliseconds 200
     return @{ Code = [int]((Read-Utf8 $done).Trim()); Out = ([string](Read-Utf8 $out)).Trim(); Err = '' }
 }
@@ -163,9 +162,13 @@ function Get-Sha256([string]$Path) {
         return (($hash | ForEach-Object { $_.ToString('x2') }) -join '')
     } finally { $sha.Dispose() }
 }
+# 修復時重開的 Clash 會繼承輸出檔，讀的時候要允許別人還開著。
 function Read-Utf8([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
-    try { return [IO.File]::ReadAllText($Path, [Text.Encoding]::UTF8) } catch { return $null }
+    try {
+        $stream = New-Object IO.FileStream($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite, Delete')
+        try { return (New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)).ReadToEnd() } finally { $stream.Dispose() }
+    } catch { return $null }
 }
 function Write-Utf8NoBom([string]$Path, [string]$Text) {
     $dir = Split-Path -Parent $Path
@@ -605,7 +608,7 @@ function Build-LiveDns {
     if ($sources.Count -eq 0) { throw '來源資料夾沒有 .cs' }
     $exe = Join-Path $script:Temp 'LiveDns.exe'
     $cscArgs = @('/nologo', '/langversion:5', '/codepage:65001', '/warn:4', '/optimize+', '/platform:x64',
-        '/target:exe', ('/out:' + $exe), '/r:System.Core.dll', '/r:System.ServiceProcess.dll',
+        '/target:exe', ('/out:' + $exe), ('/win32manifest:' + (Join-Path $script:RepoRoot 'win-setup\app.manifest')), '/r:System.Core.dll', '/r:System.ServiceProcess.dll',
         '/r:System.Drawing.dll', '/r:System.Windows.Forms.dll') + $sources + @($script:JsonFile, $script:LiveDnsSource)
     $result = Invoke-Process -FilePath $csc -ArgumentLine (Join-ProcessArguments $cscArgs) -TimeoutSeconds 90
     Write-Host '--- 編譯 LiveDns'
@@ -833,10 +836,12 @@ function Start-DnsResponder {
         try {
             $udp = New-Object System.Net.Sockets.UdpClient
             $udp.Client.Bind((New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse('127.0.0.1'), 53)))
+            $udp.Client.ReceiveTimeout = 500 # 不然結束工作時會卡兩分鐘
             [IO.File]::WriteAllText($ReadyPath, 'ready')
             while ($true) {
                 $remote = New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Any, 0)
-                $data = $udp.Receive([ref]$remote)
+                $data = $null
+                try { $data = $udp.Receive([ref]$remote) } catch { continue }
                 if ($null -eq $data -or $data.Length -lt 17) { continue }
                 $i = 12
                 while ($i -lt $data.Length -and $data[$i] -ne 0) { $i += [int]$data[$i] + 1 }
@@ -1094,25 +1099,24 @@ function Scenario-NameRule {
 }
 function Scenario-Overridden {
     $ok = Set-FaultOverride
-    Test-Check $ok '設定被蓋掉情境：加入合併設定後 Clash 啟動有虛擬網卡與 fake-ip'
-    Test-Check ((Get-TunYamlValue $script:ConfigYaml 'strict-route') -eq 'false') '設定被蓋掉（修復前）：config.yaml strict-route=false'
-    Test-Check ((Get-TunYamlValue $script:EffectiveYaml 'strict-route') -eq 'false') '設定被蓋掉（修復前）：實際 strict-route=false'
+    Test-Check $ok '合併設定想關嚴格路由情境：加入合併設定後 Clash 啟動有虛擬網卡與 fake-ip'
+    Test-Check ((Get-TunYamlValue $script:ConfigYaml 'strict-route') -eq 'false') '合併設定想關嚴格路由（修復前）：config.yaml strict-route=false'
+    Test-Check ((Get-TunYamlValue $script:EffectiveYaml 'strict-route') -eq 'false') '合併設定想關嚴格路由（修復前）：實際 strict-route=false'
     $before = Get-ConfigSnapshot
-    $check = Invoke-LiveDns '設定被蓋掉 check' @('check') 90
-    Show-Seven '設定被蓋掉 check' $check
-    Test-Item '設定被蓋掉 check' $check 3 'Bad'
-    $repair = Invoke-LiveDns '設定被蓋掉 repair yes' @('repair', 'yes') 180
-    Show-Seven '設定被蓋掉 repair' $repair
-    Test-Outcome '設定被蓋掉 repair' $repair 'NotFixed'
-    Test-ShortCode '設定被蓋掉 repair' $repair $script:OverriddenCode
-    Test-Item '設定被蓋掉 repair' $repair 3 'Bad'
-    Test-Check ((Get-TunYamlValue $script:ConfigYaml 'strict-route') -eq 'true') '設定被蓋掉 repair：config.yaml 已改回 true'
-    Test-Check ((Get-TunYamlValue $script:EffectiveYaml 'strict-route') -eq 'false') '設定被蓋掉 repair：實際仍被合併設定蓋成 false'
-    Test-ConfigMaskedEqual '設定被蓋掉情境' $before.Verge $before.Config
+    $check = Invoke-LiveDns '合併設定想關嚴格路由 check' @('check') 90
+    Show-Seven '合併設定想關嚴格路由 check' $check
+    Test-Item '合併設定想關嚴格路由 check' $check 3 'Bad'
+    $repair = Invoke-LiveDns '合併設定想關嚴格路由 repair yes' @('repair', 'yes') 180
+    Show-Seven '合併設定想關嚴格路由 repair' $repair
+    # 2026-12-30 測試機實測：Clash 最後會用 config.yaml 的嚴格路由，合併設定蓋不掉，所以修復要有效。
+    Test-ItemsEqual '合併設定想關嚴格路由 repair 後' $repair @('Good', 'Good', 'Good', 'Good', 'Good', 'Good', 'Good')
+    Test-Outcome '合併設定想關嚴格路由 repair' $repair 'Fixed'
+    Test-Check ((Get-TunYamlValue $script:EffectiveYaml 'strict-route') -eq 'true') '合併設定想關嚴格路由 repair：實際嚴格路由已打開'
+    Test-ConfigMaskedEqual '合併設定想關嚴格路由情境' $before.Verge $before.Config
     $restored = Restore-AfterOverride
-    Test-Check $restored '設定被蓋掉情境：移除合併設定後恢復基準'
-    Test-EffectiveConfig '設定被蓋掉恢復後' 'false' 'true' 'true' 'false'
-    Test-CheckClean '設定被蓋掉恢復後'
+    Test-Check $restored '合併設定想關嚴格路由情境：移除合併設定後恢復基準'
+    Test-EffectiveConfig '合併設定想關嚴格路由恢復後' 'false' 'true' 'true' 'false'
+    Test-CheckClean '合併設定想關嚴格路由恢復後'
 }
 function Scenario-Guard {
     try {
@@ -1149,9 +1153,11 @@ function Scenario-Guard {
 function Scenario-Limited {
     try {
         $who = Invoke-Limited (Join-Path $env:SystemRoot 'System32\whoami.exe') '/groups' 20
-        $high = $who.Out -match 'S-1-16-12288'
-        Test-Check ($who.Out -match 'S-1-16-' -and -not $high) '一般權限：降權真的生效' $who.Err
-        if ($high -or $who.Out -notmatch 'S-1-16-') { return }
+        $admins = @(($who.Out -split "`r?`n") | Where-Object { $_ -match 'S-1-5-32-544' }) -join ' '
+        $dropped = ($who.Out -match 'S-1-1-0') -and (($admins -eq '') -or ($admins -match 'deny only'))
+        Write-Host ('一般權限的管理員群組：' + $admins + ' ' + $who.Err)
+        Test-Check $dropped '一般權限：管理員權限真的拿掉了' ('結束碼 ' + $who.Code)
+        if (-not $dropped) { return }
         [void](Stop-ClashApp)
         $script:Limited = $true
         Scenario-StrictRouteOff
@@ -1222,7 +1228,7 @@ try {
     Run-Scenario '四、開 IPv6（含先不要）' { Scenario-Ipv6On }
     Run-Scenario '五、關掉 Clash' { Scenario-ClashOff }
     Run-Scenario '六、全部網域名稱解析規則' { Scenario-NameRule }
-    Run-Scenario '七、設定被合併設定蓋掉' { Scenario-Overridden }
+    Run-Scenario '七、合併設定想關嚴格路由' { Scenario-Overridden }
     Run-Scenario '八、守護開著檢查與修復' { Scenario-Guard }
 } catch {
     Add-Fail ('腳本異常：' + $_.Exception.Message)

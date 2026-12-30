@@ -221,14 +221,14 @@ namespace Twmac.WinSetup
             }
             if (!new ClashCleanup(_system).Run(session, _settingsWritten)) result.NetworkNotRestored = true;
             // 原本就有守護又開著保護：我們的 Clash 收掉後，客人實際上仍被擋著。
-            if (guardExisted && GuardBlocking()) result.NetworkNotRestored = true;
+            if (guardExisted && GuardBlocking(_system)) result.NetworkNotRestored = true;
         }
 
         // 讀不到設定當作開著保護。
-        private bool GuardBlocking()
+        internal static bool GuardBlocking(ISystem system)
         {
             Dictionary<string, object> config =
-                Json.TryObject(_system.ReadText(_system.Layout.GuardConfigFile) ?? string.Empty);
+                Json.TryObject(system.ReadText(system.Layout.GuardConfigFile) ?? string.Empty);
             object enabled;
             return config == null || !config.TryGetValue("enabled", out enabled) || !false.Equals(enabled);
         }
@@ -297,7 +297,7 @@ namespace Twmac.WinSetup
                 catch { }
                 if (result != null && result.Outcome == DnsOutcome.Clean) return result;
                 double elapsed = (_system.UtcNow - started).TotalSeconds;
-                if (elapsed >= totalSeconds) return result;
+                if (_cancel || elapsed >= totalSeconds) return result;
                 int wait = (int)Math.Min(2000, (totalSeconds - elapsed) * 1000);
                 if (wait < 1) wait = 1;
                 _system.Sleep(wait);

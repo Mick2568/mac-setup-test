@@ -159,10 +159,7 @@ namespace Twmac.WinSetup
         {
             if (!ClashRunning(st))
             {
-                bool started = false;
-                try { started = _system.StartProcess(st.ClashExe, null); }
-                catch { started = false; }
-                if (!started)
+                if (!TryStart(st.ClashExe))
                 {
                     st.RestartFailed = true;
                     return;
@@ -187,7 +184,8 @@ namespace Twmac.WinSetup
                 }
             }
             if (_cancel) { st.Cancelled = true; return; }
-            if (initial.OccupiedBy == "Tailscale")
+            // 改完設定就好了的，不必再動 Tailscale。
+            if (initial.OccupiedBy == "Tailscale" && !WaitUntilStable(st))
             {
                 bool yes = ask != null && ask(DnsQuestion.StopTailscaleDns);
                 if (!yes) st.Declined = true;
@@ -236,13 +234,15 @@ namespace Twmac.WinSetup
                 ReopenAfterFail(st);
                 return false;
             }
-            bool started = false;
-            try { started = _system.StartProcess(st.ClashExe, null); }
-            catch { started = false; }
-            if (!started)
+            // 開不起來再試一次：Clash 關著，裝了守護的客人會停在斷網。
+            if (!TryStart(st.ClashExe))
             {
-                st.RestartFailed = true;
-                return false;
+                _system.Sleep(2000);
+                if (!TryStart(st.ClashExe))
+                {
+                    st.RestartFailed = true;
+                    return false;
+                }
             }
             _clashClosed = false;
             if (_cancel) { st.Cancelled = true; return false; }
@@ -254,6 +254,12 @@ namespace Twmac.WinSetup
             }
             st.Reopened = true;
             return true;
+        }
+
+        private bool TryStart(string exe)
+        {
+            try { return _system.StartProcess(exe, null); }
+            catch { return false; }
         }
 
         private bool StopClash(RepairState st)
@@ -427,16 +433,17 @@ namespace Twmac.WinSetup
         }
 
         // Clash 重開後網卡會先出現，DNS 要再幾秒才接手；等穩定了才複查，免得把修好的報成沒修好。
-        private void WaitUntilStable(RepairState st)
+        private bool WaitUntilStable(RepairState st)
         {
-            if (!st.Reopened) return;
+            if (!st.Reopened) return false;
             DateTime started = _system.UtcNow;
             while (!_cancel && (_system.UtcNow - started).TotalSeconds < StableWaitSeconds)
             {
                 if (_system.HasTunAdapter() && EffectiveOk(EffectiveText()) &&
-                    ResolvesToFakeIp(DnsProbe.RandomHost()) && !_system.IsDnsBypassLeaking()) return;
+                    ResolvesToFakeIp(DnsProbe.RandomHost()) && !_system.IsDnsBypassLeaking()) return true;
                 _system.Sleep(1000);
             }
+            return false;
         }
 
         private void CheckAll(DnsResult result, Action<DnsItem, DnsMark> progress,
@@ -445,8 +452,7 @@ namespace Twmac.WinSetup
             result.OccupiedBy = null;
             st.ClashExe = _system.FindClashExe();
             Begin(progress, DnsItem.Clash);
-            bool clash = st.ClashExe != null && _system.ProcessRunning("clash-verge") &&
-                (_system.ProcessRunning("verge-mihomo") || _system.ProcessRunning("verge-mihomo-alpha"));
+            bool clash = ClashRunning(st);
             Report(result, progress, DnsItem.Clash, clash ? DnsMark.Good : DnsMark.Bad);
 
             Begin(progress, DnsItem.Tun);
